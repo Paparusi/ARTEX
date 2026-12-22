@@ -1,0 +1,11 @@
+FROM metasploitframework/metasploit-framework:latest
+
+# msfvenom HTTP microservice — phục vụ payload generation cho artex container
+# chạy song song với msfrpcd trên port 55553
+COPY scripts/msfvenom-service.py /opt/msfvenom-service.py
+
+COPY scripts/msf-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 55552 55553
+ENTRYPOINT ["/entrypoint.sh"]

@@ -172,7 +172,122 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       arp-scan arping fping iproute2 netdiscover net-tools nfs-common \
       python3-impacket python3-paramiko python3-scapy rpcbind sqlite3 xxd \
       hashcat hydra john ncrack openssh-client ssh-audit sshpass \
+      ruby ruby-dev build-essential libpcap-dev libpq-dev libffi-dev \
     && rm -rf /var/lib/apt/lists/*
+# evil-winrm, netexec, chisel, sliver-client
+RUN gem install evil-winrm wpscan 2>/dev/null || true
+# nikto via git (không có trong apt Bookworm)
+RUN git clone --depth 1 https://github.com/sullo/nikto /opt/nikto 2>/dev/null && \
+    ln -s /opt/nikto/program/nikto.pl /usr/local/bin/nikto || true
+RUN pip install --no-cache-dir --break-system-packages netexec 2>/dev/null || true
+RUN pip install --no-cache-dir --break-system-packages pymetasploit3 2>/dev/null || true
+# AD tools: kerbrute, bloodhound-python, ldapdomaindump, certipy (ADCS attacks)
+RUN pip install --no-cache-dir --break-system-packages bloodhound ldapdomaindump impacket 2>/dev/null || true
+RUN pip install --no-cache-dir --break-system-packages certipy-ad 2>/dev/null || true
+# kerbrute binary
+RUN curl -sL "https://github.com/ropnop/kerbrute/releases/download/v1.0.3/kerbrute_linux_amd64"     -o /usr/local/bin/kerbrute && chmod +x /usr/local/bin/kerbrute || true
+# dalfox — XSS scanner
+RUN arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') &&     curl -sL "https://github.com/hahwul/dalfox/releases/download/v2.9.2/dalfox_linux_${arch}.tar.gz"     | tar xz -C /usr/local/bin dalfox && chmod +x /usr/local/bin/dalfox || true
+# theHarvester, spiderfoot via pip
+RUN pip install --no-cache-dir --break-system-packages theHarvester spiderfoot 2>/dev/null || true
+# SecLists + rockyou wordlists
+RUN mkdir -p /usr/share/wordlists &&     curl -sL "https://github.com/danielmiessler/SecLists/archive/refs/heads/master.tar.gz"     | tar xz --strip-components=1 -C /usr/share/wordlists/seclists 2>/dev/null ||     mkdir -p /usr/share/wordlists/seclists
+RUN [ -f /usr/share/wordlists/rockyou.txt ] ||     curl -sL "https://github.com/brannondorsey/naive-hashcat/releases/download/data/rockyou.txt"     -o /usr/share/wordlists/rockyou.txt || true
+# hashcat rules
+RUN mkdir -p /usr/share/hashcat/rules &&     curl -sL "https://github.com/HashPals/Name-That-Hash/raw/main/example_hashes/all-hashes.txt"     -o /usr/share/wordlists/common-hashes.txt 2>/dev/null || true
+# amass binary (v4)
+RUN curl -sL "https://github.com/owasp-amass/amass/releases/download/v4.2.0/amass_Linux_amd64.zip" \
+    -o /tmp/amass.zip && unzip -q /tmp/amass.zip -d /tmp/amass_dir && \
+    cp /tmp/amass_dir/amass_Linux_amd64/amass /usr/local/bin/ && \
+    chmod +x /usr/local/bin/amass && rm -rf /tmp/amass* || true
+# Wireless: aircrack-ng, hcxtools (WPA2 capture → hashcat)
+# Responder: LLMNR/NBT-NS poisoning (internal pentest Windows)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      aircrack-ng hcxtools python3-netifaces \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 https://github.com/lgandx/Responder /opt/responder 2>/dev/null && \
+    chmod +x /opt/responder/Responder.py && \
+    ln -sf /opt/responder/Responder.py /usr/local/bin/responder || true
+# Ligolo-ng v0.7.5 — tunneling/pivoting nâng cao (tạo TUN interface)
+RUN curl -sL "https://github.com/nicocha30/ligolo-ng/releases/download/v0.7.5/ligolo-ng_proxy_0.7.5_linux_amd64.tar.gz" \
+    | tar xz -C /tmp && cp /tmp/proxy /usr/local/bin/ligolo-ng && chmod +x /usr/local/bin/ligolo-ng && \
+    curl -sL "https://github.com/nicocha30/ligolo-ng/releases/download/v0.7.5/ligolo-ng_agent_0.7.5_linux_amd64.tar.gz" \
+    | tar xz -C /tmp && cp /tmp/agent /usr/local/bin/ligolo-agent && chmod +x /usr/local/bin/ligolo-agent || true
+# Sherlock + Holehe — OSINT social (username/email trên 400+ platform)
+RUN pip install --no-cache-dir --break-system-packages sherlock-project holehe 2>/dev/null || true
+# CeWL — custom wordlist builder từ website target
+RUN git clone --depth 1 https://github.com/digininja/CeWL /opt/cewl 2>/dev/null &&     ln -sf /opt/cewl/cewl.rb /usr/local/bin/cewl || true
+# trivy (container/image vuln scanner)
+RUN TRIVY_VER=$(curl -sL https://api.github.com/repos/aquasecurity/trivy/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'][1:])") &&     curl -sL "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VER}/trivy_${TRIVY_VER}_Linux-64bit.tar.gz"     | tar xz -C /usr/local/bin trivy 2>/dev/null && chmod +x /usr/local/bin/trivy || true
+# kubectl + kubectl-who-can + CDK (container escape toolkit)
+RUN curl -sL "https://dl.k8s.io/release/v1.31.0/bin/linux/amd64/kubectl" -o /usr/local/bin/kubectl &&     chmod +x /usr/local/bin/kubectl || true
+RUN curl -sL "https://github.com/aquasecurity/kubectl-who-can/releases/download/v0.4.0/kubectl-who-can_linux_x86_64.tar.gz"     | tar xz -C /usr/local/bin kubectl-who-can 2>/dev/null || true
+RUN curl -sL "https://github.com/cdk-team/CDK/releases/download/v1.5.2/cdk_linux_amd64"     -o /usr/local/bin/cdk && chmod +x /usr/local/bin/cdk || true
+# etcdctl — etcd CLI (dump K8s cluster secrets khi etcd exposed)
+RUN ETCD_VER=v3.5.17 && \
+    curl -sL "https://github.com/etcd-io/etcd/releases/download/${ETCD_VER}/etcd-${ETCD_VER}-linux-amd64.tar.gz" \
+    | tar xz -C /tmp && \
+    cp /tmp/etcd-${ETCD_VER}-linux-amd64/etcdctl /usr/local/bin/etcdctl && \
+    chmod +x /usr/local/bin/etcdctl && \
+    rm -rf /tmp/etcd-* || true
+# kube-hunter (K8s cluster pentest)
+RUN pip install --no-cache-dir --break-system-packages kube-hunter 2>/dev/null || true
+# Cloud pentest: ScoutSuite (multi-cloud audit) + Pacu (AWS exploitation)
+RUN pip install --no-cache-dir --break-system-packages scoutsuite 2>/dev/null || true
+RUN git clone --depth 1 https://github.com/RhinoSecurityLabs/pacu /opt/pacu 2>/dev/null && \
+    pip install --no-cache-dir --break-system-packages -r /opt/pacu/requirements.txt 2>/dev/null || true
+# chisel — tunneling/pivoting
+RUN arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') && \
+    curl -sL "https://github.com/jpillora/chisel/releases/download/v1.10.1/chisel_1.10.1_linux_${arch}.gz" \
+    | gunzip > /usr/local/bin/chisel && chmod +x /usr/local/bin/chisel || true
+# sliver-client — C2 client (connects to sliver-server sidecar)
+RUN arch=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') && \
+    curl -sL "https://github.com/BishopFox/sliver/releases/download/v1.7.9/sliver-client_linux-${arch}" \
+    -o /usr/local/bin/sliver-client && chmod +x /usr/local/bin/sliver-client
+# wrapper: sliver → sliver-client --config /sliver-data/operator.cfg
+RUN printf '#!/bin/sh\nexec sliver-client --config /sliver-data/operator.cfg "$@"\n' > /usr/local/bin/sliver \
+    && chmod +x /usr/local/bin/sliver
+
+# ExploitDB / searchsploit (47K exploits, offline)
+RUN git clone --depth 1 https://gitlab.com/exploit-database/exploitdb /opt/exploitdb 2>/dev/null && \
+    ln -sf /opt/exploitdb/searchsploit /usr/local/bin/searchsploit || true
+
+# Donut v1.1 — PE/.NET → shellcode (AV bypass)
+RUN curl -sL "https://github.com/TheWover/donut/releases/download/v1.1/donut_v1.1.tar.gz" \
+    | tar xz -C /tmp ./donut 2>/dev/null && cp /tmp/donut /usr/local/bin/donut && \
+    chmod +x /usr/local/bin/donut || true
+
+# cve-exploit + full-recon: automation scripts
+COPY --chmod=0755 scripts/cve-exploit.py /usr/local/bin/cve-exploit
+COPY --chmod=0755 scripts/full-recon.py /usr/local/bin/full-recon
+
+# msf-exec: gọi Metasploit msfrpc qua MSGPACK (pymetasploit3)
+RUN printf '#!/usr/bin/env python3\nimport sys,time\ntry:\n from pymetasploit3.msfrpc import MsfRpcClient\nexcept ImportError:\n print("[-] pip install pymetasploit3"); sys.exit(1)\ncmd=" ".join(sys.argv[1:]) if len(sys.argv)>1 else "version"\ntry:\n client=MsfRpcClient("msf123",server="msf",port=55552,ssl=False)\n console=client.consoles.console()\n console.write(cmd+"\\n")\n time.sleep(3)\n result=console.read()\n print(result.get("data","").strip())\n console.destroy()\nexcept Exception as e:\n print(f"[-] MSF RPC error: {e}"); sys.exit(1)\n' > /usr/local/bin/msf-exec && chmod +x /usr/local/bin/msf-exec
+
+# msfvenom-gen: gọi msfvenom HTTP service tại msf:55553
+RUN printf '#!/usr/bin/env python3\n\
+"""Usage: msfvenom-gen <os> <format> <lhost> <lport> <outfile> [encoder] [iterations]"""\n\
+import sys, urllib.request, urllib.parse\n\
+if len(sys.argv) < 6:\n\
+    print("Usage: msfvenom-gen <os> <fmt> <lhost> <lport> <outfile> [encoder] [iters]")\n\
+    sys.exit(1)\n\
+os_t, fmt, lhost, lport, out = sys.argv[1:6]\n\
+params = {"os": os_t, "fmt": fmt, "lhost": lhost, "lport": lport}\n\
+if len(sys.argv) > 6: params["encoder"] = sys.argv[6]\n\
+if len(sys.argv) > 7: params["iterations"] = sys.argv[7]\n\
+url = "http://msf:55553/?" + urllib.parse.urlencode(params)\n\
+print(f"[*] Generating {os_t}/{fmt} → {lhost}:{lport}")\n\
+try:\n\
+    with urllib.request.urlopen(url, timeout=120) as r:\n\
+        data = r.read()\n\
+    if len(data) < 10:\n\
+        print(f"[-] Empty response"); sys.exit(1)\n\
+    with open(out, "wb") as f: f.write(data)\n\
+    print(f"[+] {out} ({len(data)} bytes)")\n\
+except Exception as e:\n\
+    print(f"[-] Error: {e}"); sys.exit(1)\n\
+' > /usr/local/bin/msfvenom-gen && chmod +x /usr/local/bin/msfvenom-gen
+
 # Python packages needed by agent-generated scripts
 RUN pip install --no-cache-dir --break-system-packages \
       requests==2.32.3 \
@@ -182,7 +297,30 @@ RUN pip install --no-cache-dir --break-system-packages \
       pyyaml==6.0.2 \
       jinja2==3.1.4 \
       colorama==0.4.6 \
-      tqdm==4.67.1
+      tqdm==4.67.1 \
+      pyjwt[crypto]==2.9.0 \
+      websockets==13.1 \
+      python-jose[cryptography]==3.3.0 \
+      paramiko==3.5.0 \
+      ratelimit==2.2.1 \
+      cprint==1.2.2
+# jwt_tool — JWT attack toolkit
+RUN git clone --depth 1 https://github.com/ticarpi/jwt_tool /opt/jwt_tool 2>/dev/null && \
+    printf '#!/bin/sh\npython3 /opt/jwt_tool/jwt_tool.py "$@"\n' > /usr/local/bin/jwt_tool && \
+    chmod +x /usr/local/bin/jwt_tool || true
+
+# Tools cho payload-craft, cred-spray, network-mitm
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      genisoimage \
+      proxychains4 \
+      iptables \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir --break-system-packages \
+      sslstrip \
+      msal \
+      pylnk3 \
+    2>/dev/null || true
 # Node 22 from the official nodejs.org tarball: bookworm's apt nodejs is 18,
 # Playwright requires >=20, and 20 is end-of-life. 22 matches the CI and release
 # workflows. Verified against a digest pinned here rather than against the fetched

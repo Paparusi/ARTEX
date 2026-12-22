@@ -106,6 +106,7 @@ services:
       # Mount skills/ from the project root into the container (overriding the image's built-in /app/skills);
       # skill changes require no image rebuild — the container reads the host copy.
       - ./skills:/app/skills
+      - sliver-data:/sliver-data
     logging: *default-logging
     restart: unless-stopped
 
@@ -156,6 +157,158 @@ services:
     image: artex-egress-proxy:local
     profiles: ["build-only"]
 
+  # ── Sliver C2 server ──────────────────────────────────────────────────────
+  sliver-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.sliver
+    image: artex-sliver:local
+    container_name: artex-sliver-1
+    volumes:
+      - sliver-data:/sliver-data
+      - sliver-config:/root/.sliver
+    ports:
+      - "127.0.0.1:31337:31337"
+      - "127.0.0.1:8888:8888"
+      - "0.0.0.0:443:443"
+      - "0.0.0.0:8081:8081"
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ── Metasploit Framework (msfrpc + msfvenom HTTP service) ────────────────
+  msf:
+    build:
+      context: .
+      dockerfile: Dockerfile.msf
+    image: artex-msf:local
+    container_name: artex-msf-1
+    networks:
+      - default
+    volumes:
+      - msf-data:/home/msf/.msf4
+    logging: *default-logging
+    restart: unless-stopped
+
+
+  # ── Havoc C2 (modern C2 framework) ───────────────────────────────────────
+  havoc:
+    build:
+      context: .
+      dockerfile: Dockerfile.havoc
+    image: artex-havoc:local
+    container_name: artex-havoc-1
+    volumes:
+      - havoc-data:/havoc-data
+    ports:
+      - "127.0.0.1:40056:40056"
+      - "0.0.0.0:8443:443"
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ── BloodHound Community Edition ─────────────────────────────────────────
+  bloodhound-db:
+    image: postgres:16-alpine
+    container_name: artex-bh-db-1
+    environment:
+      POSTGRES_USER: bloodhound
+      POSTGRES_PASSWORD: bloodhound
+      POSTGRES_DB: bloodhound
+    volumes:
+      - bh-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bloodhound"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:4.4
+    container_name: artex-neo4j-1
+    environment:
+      NEO4J_AUTH: neo4j/bloodhound
+      NEO4J_dbms_memory_heap_initial__size: 512m
+      NEO4J_dbms_memory_heap_max__size: 1G
+    volumes:
+      - neo4j-data:/data
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ── OpenVAS / Greenbone CE (all-in-one) ──────────────────────────────────
+  openvas:
+    image: immauss/openvas:latest
+    container_name: artex-openvas-1
+    environment:
+      - USERNAME=admin
+      - PASSWORD=artex_admin123!
+    volumes:
+      - openvas-data:/data
+    ports:
+      - "127.0.0.1:9392:9392"
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+  # ── GoPhish (phishing framework) ─────────────────────────────────────────
+  gophish:
+    image: gophish/gophish:latest
+    container_name: artex-gophish-1
+    ports:
+      - "127.0.0.1:3333:3333"
+      - "0.0.0.0:8880:80"
+    volumes:
+      - gophish-data:/opt/gophish
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+  bloodhound:
+    image: specterops/bloodhound:latest
+    container_name: artex-bloodhound-1
+    depends_on:
+      bloodhound-db:
+        condition: service_healthy
+      neo4j:
+        condition: service_started
+    environment:
+      bhe_database_connection: "user=bloodhound password=bloodhound dbname=bloodhound host=bloodhound-db sslmode=disable"
+      bhe_neo4j_connection: "neo4j://neo4j:bloodhound@neo4j:7687/"
+      bhe_jwt_signing_secret: artex-bloodhound-jwt-secret-2024
+      bhe_default_admin_principal_name: admin
+      bhe_default_admin_password: "artex_admin123!"
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+
+  # ── Payload HTTP server (nginx) ───────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: artex-nginx-1
+    ports:
+      - "0.0.0.0:80:80"
+    volumes:
+      - nginx-data:/usr/share/nginx/html
+    networks:
+      - default
+    logging: *default-logging
+    restart: unless-stopped
+
+
 networks:
   runner-net:
     internal: true
@@ -165,3 +318,13 @@ networks:
 
 volumes:
   pgdata:
+  sliver-data:
+  sliver-config:
+  msf-data:
+  neo4j-data:
+  bh-pgdata:
+  havoc-data:
+  openvas-data:
+  gophish-data:
+  nginx-data:
+

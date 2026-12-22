@@ -1,0 +1,14 @@
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl ca-certificates git && rm -rf /var/lib/apt/lists/*
+
+RUN curl -sL https://github.com/BishopFox/sliver/releases/download/v1.7.9/sliver-server_linux-amd64 \
+    -o /usr/local/bin/sliver-server && chmod +x /usr/local/bin/sliver-server
+
+RUN mkdir -p /sliver-data /root/.sliver
+
+COPY scripts/sliver-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 31337 8888 8443
+ENTRYPOINT ["/entrypoint.sh"]

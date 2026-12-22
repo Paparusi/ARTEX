@@ -1,0 +1,27 @@
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git curl wget ca-certificates build-essential pkg-config \
+    libssl-dev nasm mingw-w64 python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Go 1.22 (Havoc requires >=1.21; bookworm ships 1.19)
+RUN curl -sL https://go.dev/dl/go1.22.10.linux-amd64.tar.gz \
+    | tar -C /usr/local -xz
+ENV PATH="/usr/local/go/bin:${PATH}"
+RUN go version
+
+RUN git clone --depth 1 https://github.com/HavocFramework/Havoc /opt/havoc
+
+WORKDIR /opt/havoc/teamserver
+RUN go build -o /usr/local/bin/havoc-server ./cmd/server/ 2>/dev/null || \
+    echo "[havoc] build failed — check /tmp/build.log" && true
+
+RUN pip3 install --no-cache-dir -r /opt/havoc/client/requirements.txt 2>/dev/null || true
+
+RUN mkdir -p /havoc-data
+COPY scripts/havoc-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 40056 443 80
+ENTRYPOINT ["/entrypoint.sh"]

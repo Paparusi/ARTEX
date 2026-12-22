@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "bind_addr": "0.0.0.0:8080",
+  "rpc_port": "2222",
+  "jwt_signing_secret": "artex-bloodhound-jwt-secret-2024",
+  "database": {
+    "connection": "user=bloodhound password=bloodhound dbname=bloodhound host=bloodhound-db sslmode=disable"
+  },
+  "neo4j": {
+    "addr": "neo4j",
+    "port": 7687,
+    "username": "neo4j",
+    "password": "bloodhound"
+  },
+  "default_admin": {
+    "principal_name": "admin",
+    "password": "artex_admin123!"
+  }
+}
