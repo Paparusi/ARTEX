@@ -29,10 +29,17 @@ func (s *Server) startAIExploitation(w http.ResponseWriter, r *http.Request) {
 	// Create AI session
 	// session := s.m.exploitGen.StartSession(ctx, findingID, user.ID)
 
+	// TODO: Create AI session in database
+	// session := &db.AIAgentSession{
+	//   FindingID: findingID,
+	//   OperatorID: user.ID,
+	// }
+	// s.m.pg.CreateAISession(ctx, session)
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"session_id": "placeholder",
+		"session_id": "ai-session-" + findingIDStr,
 		"status":     "active",
 	})
 }
