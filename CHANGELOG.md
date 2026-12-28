@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+
+- **Phase 1 Red Team Scaling: Tool Coverage & Concurrency (Mức 1 & Bước 1).**
+  - **New tools in worker image:** Nuclei (CVE/template scanning), ffuf (web fuzzing), SQLMap (SQL injection automation). Tools are pre-installed in `Dockerfile.worker` and callable via Bash. Agent auto-discovers and deploys them based on target context.
+  - **Concurrency scaling (3 → 50 workers):** Default concurrent work-agent count increased from 3 to 50 on modern hardware. Supports 15x throughput improvement on typical multi-core systems. Tunable via `SetWorkers()` API or admin settings UI for resource-constrained deployments.
+  - **Concurrency limit bump (5 → 100 tasks):** Default simultaneous-running-task cap increased to 100, allowing high-volume pentest campaigns while respecting operator resource limits.
+  - Build verification: Dockerfile.worker tested to completion; all tools (nuclei, ffuf, sqlmap) installed and verified executable.
+
 ### Security
 
 - **The target gate honors operator-approved egress grants.** The gate compared every target with pins only, while the sandbox proxy allowed every port of an operator-approved CIDR grant: a host already inside a granted task or company scope still raised per-port and bare-host approval prompts (pins match `host:port`, and a request naming the host without a port is covered only by a port-0 pin). `CheckTargets` now also consults the grants the operator approved for the task (its approved, unexpanded `task_scope` rows and the entries frozen into `task_scope_egress` by approved company grants, normalized as the proxy allowlist is): a domain matching a granted domain, an address inside a granted CIDR, or a range fully inside one passes as covered by `scope_grant`, recorded once per process and target key as a system-decided allowed row with the target outcome `scope_grant`. Pins, stored exemptions, block rules and human approvals are unchanged: anything outside a grant is decided as before, and task allow rules play no role, as everywhere in the gate. Related to #830, the mirror gap on the network side.

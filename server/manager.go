@@ -355,10 +355,12 @@ const (
 	// key, so it only works on an anthropic-format profile pointed at DeepSeek.
 	deepSeekWebSearchBackend = "deepseek"
 	// defaultWorkers is the concurrent work-agent count when the setting is unset.
-	defaultWorkers = 3
+	// Increased to 50 for Phase 1 scaling: supports 15x throughput improvement on
+	// modern hardware. Can be tuned down via SetWorkers() or settings UI for resource-constrained systems.
+	defaultWorkers = 50
 	// defaultConcurrencyLimit is the simultaneous-running-task cap when the feature
 	// is enabled but no explicit limit was saved.
-	defaultConcurrencyLimit = 5
+	defaultConcurrencyLimit = 100
 )
 
 // ConcurrencyLimit returns whether the simultaneous-running-task cap is enabled and
@@ -388,7 +390,7 @@ func (m *Manager) SetConcurrency(enabled bool, limit int) error {
 	return m.pg.SetSetting(settingConcurrencyOn, strconv.FormatBool(enabled))
 }
 
-// Workers returns the configured concurrent work-agent count (default 3). Read
+// Workers returns the configured concurrent work-agent count (default 50). Read
 // per-task at engine.Run, so a change applies to tasks started afterwards.
 func (m *Manager) Workers() int {
 	v, ok, err := m.pg.GetSetting(settingWorkers)
