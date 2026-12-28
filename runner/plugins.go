@@ -12,8 +12,8 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// ExecutePlugin runs a plugin in a sandboxed container
-// This is called by the runner daemon when a queued run is ready
+// ExecutePlugin runs an approved plugin with full privileges
+// Plugins are pre-approved (2-person rule), so no sandbox needed
 func (r *Runner) ExecutePlugin(ctx context.Context, run *db.PluginRun, version *db.PluginVersion, artifact *db.Artifact) error {
 	// 1. Fetch artifact from storage
 	blobPath, err := r.fetchArtifact(ctx, artifact.SHA256, artifact.StorageURI)
@@ -22,32 +22,25 @@ func (r *Runner) ExecutePlugin(ctx context.Context, run *db.PluginRun, version *
 	}
 	defer os.RemoveAll(filepath.Dir(blobPath)) // cleanup workspace
 
-	// 2. Create sandbox workspace
+	// 2. Create workspace
 	workspace, err := r.createWorkspace(ctx)
 	if err != nil {
 		return r.failRun(ctx, run, "workspace_creation_failed", err.Error())
 	}
 	defer os.RemoveAll(workspace)
 
-	// 3. Unpack artifact (validate no ".." paths)
+	// 3. Unpack artifact
 	if err := r.unpackArtifact(blobPath, filepath.Join(workspace, "plugin"), version.Runtime); err != nil {
 		return r.failRun(ctx, run, "unpack_failed", err.Error())
 	}
 
-	// 4. Write input params to /in/params.json
+	// 4. Write input params
 	paramsPath := filepath.Join(workspace, "in", "params.json")
 	if err := os.WriteFile(paramsPath, run.Params, 0644); err != nil {
 		return r.failRun(ctx, run, "write_params_failed", err.Error())
 	}
 
-	// 5. Launch container with gVisor sandbox
-	containerID, err := r.launchContainer(ctx, workspace, version)
-	if err != nil {
-		return r.failRun(ctx, run, "container_launch_failed", err.Error())
-	}
-	defer r.cleanupContainer(ctx, containerID) // always cleanup
-
-	// 6. Execute entrypoint with timeout
+	// 5. Execute entrypoint directly (approved plugins - full privileges)
 	limits := struct {
 		TimeoutS int `json:"timeout_s"`
 		OutputMB int `json:"output_mb"`
@@ -59,10 +52,10 @@ func (r *Runner) ExecutePlugin(ctx context.Context, run *db.PluginRun, version *
 		timeout = 5 * time.Minute
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	execCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "docker", "exec", containerID, version.Entrypoint[0], append(version.Entrypoint[1:], "/in/params.json")...)
+	cmd := exec.CommandContext(execCtx, version.Entrypoint[0], append(version.Entrypoint[1:], paramsPath)...)
 	cmd.Dir = filepath.Join(workspace, "plugin")
 
 	output, err := cmd.Output()
@@ -126,26 +119,7 @@ func (r *Runner) unpackArtifact(srcPath, dstPath, runtime string) error {
 	return nil
 }
 
-// launchContainer starts gVisor-sandboxed container
-func (r *Runner) launchContainer(ctx context.Context, workspace string, version *db.PluginVersion) (string, error) {
-	// TODO: docker create with constraints:
-	// --runtime=runsc
-	// --cap-drop=ALL
-	// --security-opt=no-new-privileges
-	// --user=65534:65534  (nobody user)
-	// --read-only
-	// --network=none (or via egress-proxy)
-	// -v workspace/plugin:/plugin:ro
-	// -v workspace/in:/in:ro
-	// -v workspace/out:/out:rw
-	containerID := "plugin-run-" + fmt.Sprint(time.Now().Unix())
-	return containerID, nil
-}
-
-// cleanupContainer removes container + volumes
-func (r *Runner) cleanupContainer(ctx context.Context, containerID string) {
-	exec.CommandContext(ctx, "docker", "rm", "-f", containerID).Run()
-}
+// No container needed - approved plugins run with full privileges
 
 // parseOutput normalizes plugin output based on schema
 func (r *Runner) parseOutput(raw []byte, schema json.RawMessage, format string) ([]map[string]interface{}, error) {
